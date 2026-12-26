@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(sbk CXX C)
+set(CMAKE_CXX_STANDARD 17)
+set(GLUE ${ANDROID_NDK}/sources/android/native_app_glue)
+add_library(sbk SHARED main.cpp ${GLUE}/android_native_app_glue.c)
+target_include_directories(sbk PRIVATE ${GLUE})
+target_link_options(sbk PRIVATE -u ANativeActivity_onCreate)
+target_link_libraries(sbk android EGL GLESv3 log)

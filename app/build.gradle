@@ -1,0 +1,14 @@
+plugins { id 'com.android.application' }
+android {
+  namespace 'id.kampung.sepakbola'
+  compileSdk 34
+  defaultConfig {
+    applicationId 'id.kampung.sepakbola'
+    minSdk 26
+    targetSdk 34
+    versionCode 1
+    versionName '0.1'
+    ndk { abiFilters 'arm64-v8a' }
+  }
+  externalNativeBuild { cmake { path 'src/main/cpp/CMakeLists.txt' } }
+}
