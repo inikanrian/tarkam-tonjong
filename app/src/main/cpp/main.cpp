@@ -26,12 +26,12 @@ static const char* FS=R"(#version 300 es
 precision mediump float; uniform vec4 col; uniform int rnd; in float sh; in vec2 q; out vec4 o;
 void main(){ float r=dot(q,q); if((rnd>0&&r>1.0)||(rnd==2&&r<0.9)||(rnd==3&&r<0.5))discard; o=vec4(col.rgb*sh,col.a);} )";
 
+static const int SPH_N=12*16*6;
 static void draw(int mode,float x,float y,float z,float sx,float sy,float sz,unsigned c,float a=1,int round=0){
   glUniform1i(uM,mode);glUniform1i(uR,round);glUniform3f(uP,x,y,z);glUniform3f(uS,sx,sy,sz);
   glUniform4f(uC,(c>>16&255)/255.f,(c>>8&255)/255.f,(c&255)/255.f,a);
   if(mode==1)glDrawArrays(GL_TRIANGLES,0,6); else if(mode==2)glDrawArrays(GL_TRIANGLES,36,SPH_N); else glDrawArrays(GL_TRIANGLES,0,36);
 }
-static const int SPH_N=12*16*6;
 static void box(float x,float y,float z,float sx,float sy,float sz,unsigned c){draw(0,x,y,z,sx,sy,sz,c);}
 static void rect(float cx,float cy,float w,float h,unsigned c,float a=1,int r=0){draw(1,cx,cy,0,w,h,1,c,a,r);}
 static void ell(float x,float y,float z,float sx,float sy,float sz,unsigned c){glUniform3f(uDir,0,1,0);draw(2,x,y,z,sx,sy,sz,c);}
