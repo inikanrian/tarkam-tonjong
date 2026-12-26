@@ -7,14 +7,16 @@
 
 static EGLDisplay dpy; static EGLSurface surf=EGL_NO_SURFACE; static EGLContext ctx;
 static int W=1,H=1; static float UW=2400, camX=0, camZ=-2.7f;
-static GLint uP,uS,uC,uM,uA,uCam,uUW,uR,uCz;
+static GLint uP,uS,uC,uM,uA,uCam,uUW,uR,uCz,uDir;
 static Game g; static Input in; static int state=0, level=1;   // 0 menu, 1 main, 2 pause
 
 static const char* VS=R"(#version 300 es
 layout(location=0)in vec3 a; layout(location=1)in float l;
-uniform vec3 p,s; uniform int m; uniform float asp,camx,camz,uw; out float sh; out vec2 q;
+uniform vec3 p,s,dir; uniform int m; uniform float asp,camx,camz,uw; out float sh; out vec2 q;
 void main(){
   q=a.xy*2.0; sh=l; vec3 w=a*s+p;
+  if(m==2){vec3 u=normalize(dir); vec3 t=abs(u.y)>.9?vec3(1,0,0):normalize(cross(vec3(0,1,0),u)); vec3 b=cross(u,t);
+    w=p+t*(a.x*s.x)+u*(a.y*s.y)+b*(a.z*s.z);}
   if(m==1){sh=1.0; gl_Position=vec4(w.x/uw*2.0-1.0,1.0-w.y/1080.0*2.0,0,1);return;}
   vec3 e=w-vec3(camx,11.3,camz+21.2); float c=0.883,n=0.469;
   float y=e.y*c-e.z*n, d=-e.y*n-e.z*c;
@@ -27,10 +29,14 @@ void main(){ float r=dot(q,q); if((rnd>0&&r>1.0)||(rnd==2&&r<0.9)||(rnd==3&&r<0.
 static void draw(int mode,float x,float y,float z,float sx,float sy,float sz,unsigned c,float a=1,int round=0){
   glUniform1i(uM,mode);glUniform1i(uR,round);glUniform3f(uP,x,y,z);glUniform3f(uS,sx,sy,sz);
   glUniform4f(uC,(c>>16&255)/255.f,(c>>8&255)/255.f,(c&255)/255.f,a);
-  if(mode)glDrawArrays(GL_TRIANGLES,0,6); else glDrawArrays(GL_TRIANGLES,0,36);
+  if(mode==1)glDrawArrays(GL_TRIANGLES,0,6); else if(mode==2)glDrawArrays(GL_TRIANGLES,36,SPH_N); else glDrawArrays(GL_TRIANGLES,0,36);
 }
+static const int SPH_N=12*16*6;
 static void box(float x,float y,float z,float sx,float sy,float sz,unsigned c){draw(0,x,y,z,sx,sy,sz,c);}
 static void rect(float cx,float cy,float w,float h,unsigned c,float a=1,int r=0){draw(1,cx,cy,0,w,h,1,c,a,r);}
+static void ell(float x,float y,float z,float sx,float sy,float sz,unsigned c){glUniform3f(uDir,0,1,0);draw(2,x,y,z,sx,sy,sz,c);}
+static void sph(float x,float y,float z,float r,unsigned c){ell(x,y,z,r*2,r*2,r*2,c);}
+static void cap(float x,float y,float z,float X,float Y,float Z,float r,unsigned c){float dx=X-x,dy=Y-y,dz=Z-z,l=sqrtf(dx*dx+dy*dy+dz*dz)+1e-4f;glUniform3f(uDir,dx/l,dy/l,dz/l);draw(2,(x+X)/2,(y+Y)/2,(z+Z)/2,r*2,l+r*1.2f,r*2,c);}
 static void text(const char*s,float cx,float cy,float px,unsigned c){
   static const int L[26]={025755,065656,034443,065556,074647,074644,034553,055755,072227,011152,055655,044447,057755,
     065555,025552,065644,025563,065655,034216,072222,055557,055552,055775,055255,055222,071247};
@@ -51,20 +57,20 @@ static const Btn BT[7]={{290,170,85,"oper",0x9bb8f5},{450,320,77,"tembak",0xf5a6
 static V joyC={250,790}, joy;
 static float rnd(int i){float v=sinf(i*12.9898f)*43758.5453f;return v-floorf(v);}
 static void line3(float x,float y,float z,float X,float Y,float Z,float t,unsigned c,int n){
-  for(int i=0;i<=n;i++){float k=(float)i/n;box(x+(X-x)*k,y+(Y-y)*k,z+(Z-z)*k,t,t,t,c);}
+  cap(x,y,z,X,Y,Z,t*.5f,c);
 }
 static void flat(float x,float z,float w,float d,unsigned c,float y=-.39f){box(x,y,z,w,.01f,d,c);}
 static void tree(float x,float z,int i){
-  float h=4+rnd(i)*3; box(x,h/2-.4f,z,.4f,h,.4f,0x6b4423);
-  for(int k=0;k<5;k++)box(x+(rnd(i+k)-.5f)*3,h+(rnd(i+k+9)-.5f)*2,z+(rnd(i+k+17)-.5f)*3,2,.8f,2,k&1?0x2e7d32:0x5a9e32);
+  float h=4+rnd(i)*3; cap(x,-.4f,z,x+(rnd(i+3)-.5f),h,z,.22f,0x6b4423);
+  for(int k=0;k<7;k++)ell(x+(rnd(i+k)-.5f)*3,h+(rnd(i+k+9)-.5f)*2,z+(rnd(i+k+17)-.5f)*3,2.4f,1.5f,2.4f,k%3?0x2e7d32:0x5a9e32);
 }
 static void scene(){
   camX+=(std::clamp(g.b.x,-24.f,24.f)-camX)*.08f; camZ+=(std::clamp(g.b.z,-6.f,8.f)*.6f-2.7f-camZ)*.08f;
   glUniform1f(uCam,camX); glUniform1f(uCz,camZ); glEnable(GL_DEPTH_TEST);
   box(0,-1,0,120,1,90,0x5c9430); box(0,-.45f,0,64,.1f,41,0xc97c38);
-  for(int i=0;i<350;i++)flat(rnd(i)*62-31,rnd(i+500)*39-19.5f,.3f+rnd(i+7)*1.6f,.3f+rnd(i+3)*.8f,i&1?0xb86e30:0xd28840,-.397f);
+  for(int i=0;i<350;i++)ell(rnd(i)*62-31,-.42f,rnd(i+500)*39-19.5f,.6f+rnd(i+7)*2.6f,.08f,.5f+rnd(i+3)*1.4f,i&1?0xb86e30:0xd28840);
   for(int i=0;i<45;i++){float x=rnd(i+40)*60-30,z=rnd(i+90)*37-18.5f;
-    for(int k=0;k<7;k++){flat(x+rnd(i*7+k)*2.4f,z+rnd(i*9+k)*1.6f,.7f,.45f,0x7a9a30,-.388f);box(x+rnd(i+k*31)*2,-.3f,z+rnd(i+k*57),.07f,.2f,.07f,0x4f8a20);}}
+    for(int k=0;k<7;k++){ell(x+rnd(i*7+k)*2.4f,-.41f,z+rnd(i*9+k)*1.6f,1.1f,.07f,.7f,0x7a9a30);cap(x+rnd(i+k*31)*2,-.4f,z+rnd(i+k*57),x+rnd(i+k*31)*2+.08f,-.18f,z+rnd(i+k*57),.035f,0x4f8a20);}}
   const unsigned W_=0xf2ead8;
   for(float z:{-19.f,19.f})flat(0,z,60,.14f,W_,-.37f);
   for(float x:{-30.f,0.f,30.f})flat(x,0,.14f,38,W_,-.37f);
@@ -79,7 +85,7 @@ static void scene(){
   }
   for(int i=0;i<90;i++)tree(-44+i%30*3+rnd(i)*2,-31-i/30*4.f,i);
   for(int i=0;i<60;i++)tree((i&1?1:-1)*(36+rnd(i+200)*8),-24+rnd(i+300)*46,i+100);
-  for(int i=0;i<250;i++){float x=rnd(i+800)*90-45,z=-20-rnd(i+900)*8;box(x,-.3f,z,.15f,.3f+rnd(i)*.4f,.15f,0x3f7d24);}
+  for(int i=0;i<250;i++){float x=rnd(i+800)*90-45,z=-20-rnd(i+900)*8;cap(x,-.45f,z,x+.1f,-.1f+rnd(i)*.3f,z,.07f,0x3f7d24);}
   for(int i=-2;i<=2;i++){float x=i*17.f;
     box(x,1.3f,-28,6.5f,3.4f,3,i&1?0xa9c4c8:0xb8b4ac); box(x,3.4f,-28,7.6f,.8f,4,0xb8502c); box(x,4,-28,6,.6f,2.5f,0xc4603a);
     box(x,.6f,-26.4f,1.1f,2,.1f,0x2f6670); for(float w:{-2.f,2.f})box(x+w,1.6f,-26.4f,1,.9f,.1f,0x26344a);}
@@ -93,23 +99,25 @@ static void scene(){
     line3(x-.7f,.1f,-21.5f,x,.8f,-21.5f,.1f,0xcc3322,8);line3(x,.8f,-21.5f,x+.7f,.1f,-21.5f,.1f,0xcc3322,8);}
   box(-12,0,-21,9,.2f,.8f,0x9a6a38);
   for(int i=0;i<14;i++){bool sit=i<6;float x=sit?-15.5f+i*1.4f:18+i,y=sit?.3f:.4f,z=sit?-21.f:-21.5f;
-    box(x,y-.4f,z,.4f,.7f,.3f,0x333344);box(x,y+.3f,z,.6f,.8f,.4f,cl[i%6]);box(x,y+.95f,z,.45f,.45f,.45f,0xc68a5e);}
+    cap(x,y-.7f,z,x,y,z,.2f,0x333344);cap(x,y,z,x,y+.55f,z,.3f,cl[i%6]);sph(x,y+.95f,z,.24f,0xc68a5e);ell(x,y+1.08f,z-.04f,.5f,.3f,.5f,0x241812);}
   for(int i=0;i<10;i++){
     Player&p=g.pl[i]; float x=p.p.x,z=p.p.z,fx=p.face.x,fz=p.face.z,sw=sinf(p.run)*(len(p.v)>.5f?.35f:0);
     unsigned shirt=i%5==0?(i?0xdd4477:0x2fa8e0):i<5?0xf5c518:0x7a2ca8, pants=i<5?0x145240:0x2a2438, skin=0xc68a5e;
-    flat(x+.6f,z+.25f,1.5f,.55f,0x7a4a24,-.375f);
-    if(i==g.sel)for(int k=0;k<24;k++)flat(x+cosf(k*.262f)*1.1f,z+sinf(k*.262f)*1.1f,.22f,.22f,0xffe030,-.365f);
-    if(p.stun>0){box(x,-.1f,z,1.4f,.45f,.6f,shirt);box(x-1,-.1f,z,.8f,.3f,.4f,pants);box(x+1,-.05f,z,.45f,.45f,.45f,skin);continue;}
+    ell(x+.35f,-.41f,z+.15f,1.5f,.06f,.8f,0x9a5c28);
+    if(i==g.sel)for(int k=0;k<24;k++)ell(x+cosf(k*.262f)*1.1f,-.4f,z+sinf(k*.262f)*1.1f,.3f,.06f,.3f,0xffe030);
+    if(p.stun>0){cap(x-.6f,-.1f,z,x+.5f,-.1f,z,.32f,shirt);cap(x-1.3f,-.15f,z,x-.6f,-.1f,z,.2f,pants);sph(x+.95f,-.05f,z,.27f,skin);continue;}
     for(int s:{-1,1}){
       float step=(p.cool>.2f&&s>0)?.8f:sw*s, lx=x-fz*.2f*s, lz=z+fx*.2f*s;
-      box(lx+fx*step*.5f,.35f,lz+fz*step*.5f,.3f,.55f,.3f,pants);
-      box(lx+fx*step,-.05f,lz+fz*step,.22f,.45f,.22f,skin); box(lx+fx*(step+.1f),-.3f,lz+fz*(step+.1f),.32f,.18f,.32f,0xf0f0f0);
-      box(x-fz*.52f*s-fx*step*.4f,.95f,z+fx*.52f*s-fz*step*.4f,.2f,.75f,.2f,skin);
+      cap(lx,.62f,lz,lx+fx*step*.55f,.18f,lz+fz*step*.55f,.19f,pants);
+      cap(lx+fx*step*.55f,.22f,lz+fz*step*.55f,lx+fx*step,-.22f,lz+fz*step,.13f,skin);
+      cap(lx+fx*(step-.05f),-.32f,lz+fz*(step-.05f),lx+fx*(step+.28f),-.34f,lz+fz*(step+.28f),.13f,0xf0f0f0);
+      cap(x-fz*.42f*s,1.32f,z+fx*.42f*s,x-fz*.52f*s-fx*step*.45f,.72f,z+fx*.52f*s-fz*step*.45f,.13f,skin);
+      cap(x-fz*.42f*s,1.36f,z+fx*.42f*s,x-fz*.48f*s-fx*step*.22f,1.05f,z+fx*.48f*s-fz*step*.22f,.17f,shirt);
     }
-    box(x,1.05f,z,.7f,.9f,.55f,shirt); box(x+fx*.08f,1.75f,z+fz*.08f,.5f,.5f,.5f,skin); box(x,2.05f,z,.56f,.2f,.56f,i%4==3?0x8a5a2a:0x17100e);
+    cap(x,.62f,z,x+fx*.06f,1.38f,z+fz*.06f,.36f,shirt); sph(x+fx*.1f,1.78f,z+fz*.1f,.29f,skin); ell(x-fx*.05f,1.94f,z-fz*.05f,.62f,.42f,.62f,i%4==3?0x8a5a2a:0x17100e);
   }
-  flat(g.b.x+.3f,g.b.z,.6f,.4f,0x7a4a24,-.362f);
-  box(g.b.x,g.by-.1f,g.b.z,.45f,.45f,.45f,0xffffff); box(g.b.x,g.by+.13f,g.b.z,.2f,.03f,.2f,0x222222);
+  ell(g.b.x+.2f,-.41f,g.b.z,.7f,.06f,.45f,0x9a5c28);
+  sph(g.b.x,g.by-.1f,g.b.z,.26f,0xffffff); for(int k=0;k<5;k++){float a=g.b.x*2+k*1.256f;sph(g.b.x+cosf(a)*.2f,g.by-.1f+sinf(k*2.3f)*.14f,g.b.z+sinf(a)*.2f,.09f,0x222222);}
 }
 static void label(const char*s,float x,float y,float px,unsigned c=0xffffff){text(s,x+px*.6f,y+px*.6f,px,0x2a1608);text(s,x,y,px,c);}
 static void seg(float x,float y,float X,float Y,unsigned c){for(int i=0;i<=16;i++)rect(x+(X-x)*i/16.f,y+(Y-y)*i/16.f,11,11,c,1,1);}
@@ -202,13 +210,18 @@ static void initGL(ANativeWindow*w){
     glShaderSource(sh,1,&src,0);glCompileShader(sh);glAttachShader(pr,sh);}
   glLinkProgram(pr);glUseProgram(pr);
   auto U=[&](const char*s){return glGetUniformLocation(pr,s);};
-  uP=U("p");uS=U("s");uC=U("col");uM=U("m");uA=U("asp");uCam=U("camx");uUW=U("uw");uR=U("rnd");uCz=U("camz");
+  uP=U("p");uS=U("s");uC=U("col");uM=U("m");uA=U("asp");uCam=U("camx");uUW=U("uw");uR=U("rnd");uCz=U("camz");uDir=U("dir");
   // kubus: 6 sisi, x y z terang. Sisi pertama (depan) juga dipakai sebagai kotak 2D
-  static float v[36*4];int o=0;const int axis[6]={2,1,0,0,1,2},sg[6]={1,1,1,-1,-1,-1};
+  static float v[(36+SPH_N)*4];int o=0;const int axis[6]={2,1,0,0,1,2},sg[6]={1,1,1,-1,-1,-1};
   const float light[6]={.82f,1,.7f,.6f,.4f,.5f},q[6][2]={{-1,-1},{1,-1},{1,1},{-1,-1},{1,1},{-1,1}};
   for(int f=0;f<6;f++)for(int i=0;i<6;i++){float p[3];int ax=axis[f];p[ax]=.5f*sg[f];
     p[(ax+1)%3]=.5f*q[i][0];p[(ax+2)%3]=.5f*q[i][1];
     for(int j=0;j<3;j++)v[o++]=p[j];v[o++]=light[f];}
+  for(int i=0;i<12;i++)for(int j=0;j<16;j++)for(int k=0;k<6;k++){
+    int ii=i+(k==1||k==2||k==4),jj=j+(k==2||k==4||k==5);
+    float th=ii*3.14159f/12,ph=jj*6.28318f/16;
+    float px=sinf(th)*cosf(ph),py=cosf(th),pz=sinf(th)*sinf(ph);
+    v[o++]=px*.5f;v[o++]=py*.5f;v[o++]=pz*.5f;v[o++]=.45f+.55f*(py*.5f+.5f);}
   GLuint vb;glGenBuffers(1,&vb);glBindBuffer(GL_ARRAY_BUFFER,vb);glBufferData(GL_ARRAY_BUFFER,sizeof v,v,GL_STATIC_DRAW);
   glVertexAttribPointer(0,3,GL_FLOAT,0,16,0);glVertexAttribPointer(1,1,GL_FLOAT,0,16,(void*)12);
   glEnableVertexAttribArray(0);glEnableVertexAttribArray(1);
